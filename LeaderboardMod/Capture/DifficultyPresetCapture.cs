@@ -83,6 +83,8 @@ internal static class DifficultyPresetCapture
 	{
 		foreach (KeyValuePair<string, object> kv in preset.presetValues)
 		{
+			if (IsIgnoredKey(kv.Key))
+				continue;
 			if (!current.TryGetValue(kv.Key, out object cur))
 				return false;
 			if (!ValuesEqual(cur, kv.Value))
@@ -91,6 +93,8 @@ internal static class DifficultyPresetCapture
 
 		foreach (KeyValuePair<string, object> kv in normalBase)
 		{
+			if (IsIgnoredKey(kv.Key))
+				continue;
 			if (preset.presetValues.ContainsKey(kv.Key))
 				continue;
 			if (!current.TryGetValue(kv.Key, out object cur))
@@ -100,6 +104,11 @@ internal static class DifficultyPresetCapture
 		}
 
 		return true;
+	}
+
+	private static bool IsIgnoredKey(string key)
+	{
+		return string.Equals(key, Session.DailyMapSetting.Key, StringComparison.Ordinal);
 	}
 
 	private static bool ValuesEqual(object left, object right)

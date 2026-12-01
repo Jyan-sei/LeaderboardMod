@@ -234,14 +234,17 @@ internal static class LeaderboardSaveCapture
 	private static Dictionary<string, object> CopyRunSettings()
 	{
 		var result = new Dictionary<string, object>();
-		if (WorldGeneration.runSettings == null)
-			return result;
-		foreach (var kv in WorldGeneration.runSettings)
+		if (WorldGeneration.runSettings != null)
 		{
-			if (string.Equals(kv.Key, LeaderboardSaveId.SaveFieldName, StringComparison.Ordinal))
-				continue;
-			result[kv.Key] = kv.Value;
+			foreach (var kv in WorldGeneration.runSettings)
+			{
+				if (string.Equals(kv.Key, LeaderboardSaveId.SaveFieldName, StringComparison.Ordinal))
+					continue;
+				result[kv.Key] = kv.Value;
+			}
 		}
+
+		result[DailyMapSetting.Key] = DailyMapSetting.ActiveForCurrentRun;
 		return result;
 	}
 }

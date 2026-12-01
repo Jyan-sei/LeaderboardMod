@@ -30,6 +30,7 @@ internal static class CertificatePinValidator
 		{
 			ServicePointManager.ServerCertificateValidationCallback += ValidateServerCertificate;
 			ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+			ServicePointManager.Expect100Continue = false;
 			_callbackRegistered = true;
 		}
 	}

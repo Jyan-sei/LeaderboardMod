@@ -9,6 +9,7 @@ using LeaderboardMod.Session;
 using LeaderboardMod.Storage;
 using LeaderboardMod.Sync;
 using LeaderboardMod.Tracking.Patches;
+using LeaderboardMod.UI;
 using UnityEngine;
 
 namespace LeaderboardMod;
@@ -44,6 +45,7 @@ public class Plugin : BaseUnityPlugin
 		BackendCertPinSha256Base64 = Config.Bind("Backend", "CertPinSha256Base64",
 			CertificatePinValidator.DefaultProductionCertPinBase64,
 			"cert pin (base64 sha256 of leaf der). empty = prod default");
+		DailyMapSetting.Bind(Config);
 
 		string location = Assembly.GetExecutingAssembly().Location ?? "";
 		LeaderboardPaths.Initialize(location);
@@ -62,6 +64,8 @@ public class Plugin : BaseUnityPlugin
 		{
 			LbLog.Error("Backend:Init", "BackendSync.Configure failed - uploads disabled until reload", ex);
 		}
+
+		DailySeedClient.Configure(BackendUploadUrl.Value);
 
 		try
 		{
@@ -105,6 +109,10 @@ public class Plugin : BaseUnityPlugin
 	{
 		if (_nextCaptureTime <= 0f)
 			_nextCaptureTime = Time.unscaledTime + CaptureIntervalSeconds;
+
+		// KrokMP often loads after LeaderboardMod in Awake - retry detection + MP harmony hooks.
+		KrokMpOptional.Resolve();
+		KrokMpHarmonyPatches.Begin(_harmony);
 	}
 
 	private void Update()
@@ -117,6 +125,7 @@ public class Plugin : BaseUnityPlugin
 		MedicalEventCapture.Tick();
 		QolSaveSlotDisplayPatch.Tick();
 		SteamBootstrap.Tick();
+		LbSettingsMenu.Tick();
 
 		if (Time.unscaledTime < _nextCaptureTime)
 			return;
@@ -145,6 +154,7 @@ public class Plugin : BaseUnityPlugin
 		SteamBootstrap.Shutdown();
 		BackendSync.Shutdown();
 		RunSessionManager.EndSession();
+		LbSettingsMenu.Shutdown();
 		_harmony?.UnpatchSelf();
 		LbLog.Step("Init", "OnDestroy");
 	}

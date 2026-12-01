@@ -37,7 +37,15 @@ internal static class LeaderboardSaveIdSaveGamePatch
 
 		string written = LiveSavePath.GetLiveWritePath();
 		LeaderboardSaveId.InjectIntoSaveFile(written, id);
-		LeaderboardSaveId.InjectIntoLiveSaves(id);
+		if (!IsRealKeepInventoryArchivePath(written))
+			LeaderboardSaveId.InjectIntoLiveSaves(id);
+	}
+
+	private static bool IsRealKeepInventoryArchivePath(string saveSvPath)
+	{
+		if (string.IsNullOrEmpty(saveSvPath))
+			return false;
+		return saveSvPath.IndexOf("RealKeepInventory", System.StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 }
 

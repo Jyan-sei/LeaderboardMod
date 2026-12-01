@@ -26,12 +26,19 @@ internal static class QolSaveSlotDisplayPatch
 		@"\s*\[(?:Not )?Leaderboard Tracked\]",
 		RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-	private const float ResolveDeadlineSeconds = 30f;
+	// One attempt at Begin, exactly one retry 10s later, then give up for good.
+	// AccessTools.TypeByName walks every loaded assembly, so unbounded retries
+	// in menu are a real hitch source when QoL is absent.
+	private const float RetryAfterSeconds = 10f;
 
 	private static Harmony _harmony;
 	private static bool _applied;
 	private static bool _gaveUp;
-	private static float _deadlineUnscaled;
+	private static bool _retryScheduled;
+	private static float _retryAt;
+	private static FieldInfo _slotContainerField;
+	private static Type _tmpType;
+	private static PropertyInfo _tmpTextProp;
 
 	internal static void Begin(Harmony harmony)
 	{
@@ -41,10 +48,19 @@ internal static class QolSaveSlotDisplayPatch
 
 	internal static void Tick()
 	{
-		if (_applied || _gaveUp || _harmony == null)
+		if (_applied || _gaveUp || _harmony == null || !_retryScheduled)
 			return;
 
+		if (Time.unscaledTime < _retryAt)
+			return;
+
+		_retryScheduled = false;
 		TryApply();
+		if (!_applied)
+		{
+			_gaveUp = true;
+			LbLog.Warn("QoL:SlotUI", "QoL Unknown not present after retry - save slot label patch skipped for good");
+		}
 	}
 
 	private static void TryApply()
@@ -55,12 +71,10 @@ internal static class QolSaveSlotDisplayPatch
 		Type patcher = AccessTools.TypeByName("QoL_Unknown.SaveSaveMenuPatcher");
 		if (patcher == null)
 		{
-			if (_deadlineUnscaled <= 0f)
-				_deadlineUnscaled = Time.unscaledTime + ResolveDeadlineSeconds;
-			if (Time.unscaledTime >= _deadlineUnscaled)
+			if (!_retryScheduled)
 			{
-				_gaveUp = true;
-				LbLog.Warn("QoL:SlotUI", "QoL Unknown not present - save slot label patch skipped");
+				_retryScheduled = true;
+				_retryAt = Time.unscaledTime + RetryAfterSeconds;
 			}
 			return;
 		}
@@ -73,6 +87,10 @@ internal static class QolSaveSlotDisplayPatch
 			return;
 		}
 
+		_slotContainerField = AccessTools.Field(patcher, "slotContainer");
+		_tmpType = AccessTools.TypeByName("TMPro.TextMeshProUGUI");
+		_tmpTextProp = _tmpType != null ? AccessTools.Property(_tmpType, "text") : null;
+
 		_harmony.Patch(refresh, postfix: new HarmonyMethod(typeof(QolSaveSlotDisplayPatch), nameof(RefreshSlotsPostfix)));
 		_applied = true;
 		LbLog.Step("QoL:SlotUI", "Patched SaveSaveMenuPatcher.RefreshSlots");
@@ -80,12 +98,10 @@ internal static class QolSaveSlotDisplayPatch
 
 	private static void RefreshSlotsPostfix()
 	{
-		Type patcher = AccessTools.TypeByName("QoL_Unknown.SaveSaveMenuPatcher");
-		if (patcher == null)
+		if (_slotContainerField == null || _tmpType == null || _tmpTextProp == null)
 			return;
 
-		FieldInfo slotContainerField = AccessTools.Field(patcher, "slotContainer");
-		Transform slotContainer = slotContainerField?.GetValue(null) as Transform;
+		Transform slotContainer = _slotContainerField.GetValue(null) as Transform;
 		if (slotContainer == null)
 			return;
 
@@ -97,23 +113,15 @@ internal static class QolSaveSlotDisplayPatch
 			if (info == null)
 				continue;
 
-			Type tmpType = AccessTools.TypeByName("TMPro.TextMeshProUGUI");
-			if (tmpType == null)
-				continue;
-
-			Component tmp = ((Component)info).GetComponent(tmpType);
+			Component tmp = ((Component)info).GetComponent(_tmpType);
 			if (tmp == null)
-				continue;
-
-			PropertyInfo textProp = AccessTools.Property(tmpType, "text");
-			if (textProp == null)
 				continue;
 
 			string savePath = Path.Combine(saveFolder, $"slot_{i}.sv");
 			if (!File.Exists(savePath))
 				continue;
 
-			string text = textProp.GetValue(tmp) as string;
+			string text = _tmpTextProp.GetValue(tmp) as string;
 			if (string.IsNullOrEmpty(text))
 				continue;
 
@@ -124,7 +132,7 @@ internal static class QolSaveSlotDisplayPatch
 
 			string label = LeaderboardSaveId.IsValid(saveId) ? TrackedLabel : NotTrackedLabel;
 			text = AppendLabelToTimestampRow(text, label);
-			textProp.SetValue(tmp, text);
+			_tmpTextProp.SetValue(tmp, text);
 		}
 	}
 

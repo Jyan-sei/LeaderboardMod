@@ -23,6 +23,33 @@ internal readonly struct WorldSeedSnapshot
 /// </summary>
 internal static class WorldSeedCapture
 {
+	internal static bool IsSeedManagerAvailable()
+	{
+		return AccessToolsTypeByName("QoL_Unknown.SeedManager") != null;
+	}
+
+	internal static bool TrySetSeed(int seed)
+	{
+		try
+		{
+			Type seedManager = AccessToolsTypeByName("QoL_Unknown.SeedManager");
+			if (seedManager == null)
+				return false;
+
+			MethodInfo setSeed = seedManager.GetMethod("SetSeed", BindingFlags.Public | BindingFlags.Static);
+			if (setSeed == null)
+				return false;
+
+			string input = seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+			setSeed.Invoke(null, new object[] { input });
+			return ReadStaticBool(seedManager, "IsSeeded") && ReadStaticInt(seedManager, "CurrentSeed") == seed;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
 	internal static WorldSeedSnapshot Capture()
 	{
 		try

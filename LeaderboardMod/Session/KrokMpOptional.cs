@@ -15,8 +15,8 @@ namespace LeaderboardMod.Session;
 /// </summary>
 internal static class KrokMpOptional
 {
-	private static bool _resolved;
 	private static bool _present;
+	private static bool _loggedNotYet;
 	private static Assembly _assembly;
 	private static Type _netType;
 	private static Type _netPlayerType;
@@ -72,22 +72,28 @@ internal static class KrokMpOptional
 
 	internal static void Resolve()
 	{
-		if (_resolved)
+		if (_present)
 			return;
-		_resolved = true;
 
-		foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+		if (_assembly == null)
 		{
-			if (asm.GetName().Name == "KrokoshaCasualtiesMP")
+			foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				_assembly = asm;
-				break;
+				if (asm.GetName().Name == "KrokoshaCasualtiesMP")
+				{
+					_assembly = asm;
+					break;
+				}
 			}
 		}
 
 		if (_assembly == null)
 		{
-			LbLog.Step("KrokMP", "Not installed - SP-only mode");
+			if (!_loggedNotYet)
+			{
+				LbLog.Step("KrokMP", "Assembly not loaded yet - will retry (chainloader order)");
+				_loggedNotYet = true;
+			}
 			return;
 		}
 

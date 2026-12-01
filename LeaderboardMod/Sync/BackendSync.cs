@@ -63,7 +63,22 @@ internal sealed class BackendUploadResponse
 
 	internal static BackendUploadResponse FromException(Exception ex)
 	{
-		return new BackendUploadResponse { Error = ex.Message };
+		return new BackendUploadResponse { Error = DescribeException(ex) };
+	}
+
+	internal static string DescribeException(Exception ex)
+	{
+		if (ex is WebException web)
+		{
+			int http = 0;
+			if (web.Response is HttpWebResponse httpResponse)
+				http = (int)httpResponse.StatusCode;
+			string inner = web.InnerException != null ? web.InnerException.Message : "";
+			return $"WebException status={web.Status} http={http} {web.Message}"
+				+ (string.IsNullOrEmpty(inner) ? "" : " inner=" + inner);
+		}
+
+		return ex.Message;
 	}
 }
 
@@ -344,8 +359,8 @@ internal static class BackendSync
 			}
 			catch (Exception ex)
 			{
-				error = ex.Message;
-				LbLog.Warn("Backend:Upload", ex.Message);
+				error = BackendUploadResponse.DescribeException(ex);
+				LbLog.Warn("Backend:Upload", error);
 			}
 
 			bool success = response != null && response.Ok;
@@ -514,6 +529,7 @@ internal static class BackendSync
 		return error.IndexOf("unable to connect", StringComparison.OrdinalIgnoreCase) >= 0
 			|| error.IndexOf("connection was closed", StringComparison.OrdinalIgnoreCase) >= 0
 			|| error.IndexOf("connection reset", StringComparison.OrdinalIgnoreCase) >= 0
+			|| error.IndexOf("connection was aborted", StringComparison.OrdinalIgnoreCase) >= 0
 			|| error.IndexOf("name resolution", StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 
@@ -562,8 +578,21 @@ internal static class BackendSync
 		_uploadDepth++;
 		try
 		{
-			CaptureDatabase.CopyDatabaseTo(tempPath);
+			int sliceRows = CaptureDatabase.CopyUploadSliceTo(tempPath, saveId);
 			byte[] payload = ReadFileWithRetry(tempPath);
+			long fullBytes = 0;
+			try
+			{
+				if (!string.IsNullOrEmpty(dbPath) && File.Exists(dbPath))
+					fullBytes = new FileInfo(dbPath).Length;
+			}
+			catch
+			{
+				// ignore
+			}
+
+			LbLog.Step("Backend:Upload",
+				$"slice save={saveId} seq={snapshotSeq} rows={sliceRows} bytes={payload.Length} fullDbBytes={fullBytes} token={(SessionTokenStore.GetToken(saveId) != null ? "yes" : "no")}");
 			return TryUploadWithSessionToken(payload, saveId, snapshotSeq, timestampUtc);
 		}
 		finally
@@ -737,6 +766,12 @@ internal static class BackendSync
 		request.ContentType = "application/octet-stream";
 		request.Timeout = UploadTimeoutMs;
 		request.ReadWriteTimeout = UploadTimeoutMs;
+		request.KeepAlive = false;
+		request.AllowWriteStreamBuffering = true;
+		request.SendChunked = false;
+		request.ProtocolVersion = HttpVersion.Version11;
+		request.ServicePoint.Expect100Continue = false;
+		request.ContentLength = payload.Length;
 		request.Headers["X-Steam-Id"] = steamId;
 		request.Headers["X-Save-Id"] = saveId ?? "";
 		request.Headers["X-Snapshot-Seq"] = snapshotSeq.ToString();
@@ -752,12 +787,14 @@ internal static class BackendSync
 		if (!string.IsNullOrEmpty(sessionToken))
 			request.Headers["Authorization"] = "Bearer " + sessionToken;
 
+		LbLog.Step("Backend:Upload", $"POST {_uploadUrl} bytes={payload.Length} seq={snapshotSeq} save={saveId}");
 		using (var stream = request.GetRequestStream())
 			stream.Write(payload, 0, payload.Length);
 
 		using var response = (HttpWebResponse)request.GetResponse();
 		using var reader = new StreamReader(response.GetResponseStream() ?? Stream.Null, Encoding.UTF8);
 		string body = reader.ReadToEnd();
+		LbLog.Step("Backend:Upload", $"HTTP {(int)response.StatusCode} bodyBytes={body.Length} seq={snapshotSeq}");
 		return BackendUploadResponse.Parse(body);
 	}
 

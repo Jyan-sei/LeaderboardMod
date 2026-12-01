@@ -15,19 +15,15 @@ namespace LeaderboardMod.Tracking.Patches;
 internal static class KrokMpHarmonyPatches
 {
 	private static bool _applied;
-	private static bool _gaveUp;
 
 	internal static void Begin(Harmony harmony)
 	{
-		if (_applied || _gaveUp || harmony == null)
+		if (_applied || harmony == null)
 			return;
 
 		KrokMpOptional.Resolve();
 		if (!KrokMpOptional.IsPresent)
-		{
-			_gaveUp = true;
 			return;
-		}
 
 		TryPatchCraftMp(harmony);
 		TryPatchMedicalMp(harmony);

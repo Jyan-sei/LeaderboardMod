@@ -193,6 +193,85 @@ internal static class CaptureDatabase
 		SqliteConnection.ClearAllPools();
 	}
 
+	/// <summary>
+	/// Compact upload DB for one save: snapshot_seq 1 plus the latest 10 rows of that session table.
+	/// </summary>
+	internal static int CopyUploadSliceTo(string destinationPath, string saveId)
+	{
+		if (!_initialized || string.IsNullOrEmpty(_dbPath))
+			throw new InvalidOperationException("SQLite not initialized");
+		if (string.IsNullOrEmpty(saveId))
+			throw new ArgumentException("saveId is required", nameof(saveId));
+
+		string tableName = GetSessionTableNameForSaveId(saveId);
+		string directory = Path.GetDirectoryName(destinationPath);
+		if (!string.IsNullOrEmpty(directory))
+			Directory.CreateDirectory(directory);
+		if (File.Exists(destinationPath))
+			File.Delete(destinationPath);
+
+		using (var createFile = new SqliteConnection($"Data Source={destinationPath}"))
+			createFile.Open();
+
+		using var source = OpenConnection();
+		if (!TableExists(source, tableName))
+			throw new InvalidOperationException("Session table missing: " + tableName);
+
+		string quoted = QuoteIdent(tableName);
+		using (var attach = source.CreateCommand())
+		{
+			attach.CommandText = "ATTACH DATABASE $path AS upload";
+			attach.Parameters.AddWithValue("$path", destinationPath);
+			attach.ExecuteNonQuery();
+		}
+
+		using (var copyRows = source.CreateCommand())
+		{
+			copyRows.CommandText =
+				$"CREATE TABLE upload.{quoted} AS " +
+				$"SELECT * FROM {quoted} WHERE CAST(snapshot_seq AS INTEGER) = 1 " +
+				$"OR CAST(snapshot_seq AS INTEGER) IN (" +
+				$"SELECT CAST(snapshot_seq AS INTEGER) FROM {quoted} " +
+				$"ORDER BY CAST(snapshot_seq AS INTEGER) DESC LIMIT 10)";
+			copyRows.ExecuteNonQuery();
+		}
+
+		if (TableExists(source, "lb_sessions"))
+		{
+			using var copySessions = source.CreateCommand();
+			copySessions.CommandText =
+				"CREATE TABLE upload.lb_sessions AS SELECT * FROM lb_sessions WHERE table_name = $table";
+			copySessions.Parameters.AddWithValue("$table", tableName);
+			copySessions.ExecuteNonQuery();
+		}
+
+		int rowCount;
+		using (var count = source.CreateCommand())
+		{
+			count.CommandText = $"SELECT COUNT(*) FROM upload.{quoted}";
+			rowCount = Convert.ToInt32(count.ExecuteScalar());
+		}
+
+		using (var detach = source.CreateCommand())
+		{
+			detach.CommandText = "DETACH DATABASE upload";
+			detach.ExecuteNonQuery();
+		}
+
+		source.Close();
+		SqliteConnection.ClearAllPools();
+
+		using (var dest = new SqliteConnection($"Data Source={destinationPath}"))
+		{
+			dest.Open();
+			using var vacuum = dest.CreateCommand();
+			vacuum.CommandText = "VACUUM";
+			vacuum.ExecuteNonQuery();
+		}
+
+		return rowCount;
+	}
+
 	private static Dictionary<string, object> BuildRowValues(
 		SidecarSnapshot sidecar, string svPath, string jsonPath, JObject saveRoot)
 	{
