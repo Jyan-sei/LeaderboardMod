@@ -16,6 +16,8 @@ internal static class SaveIdTargetSync
 	private static bool _stagedAuthoritativeLoad;
 	private static bool _stagedLoadMissingId;
 
+	internal static bool IsPendingLoadRun => _pendingLoadRunSession;
+
 	internal static void MarkPendingLoadRun()
 	{
 		_pendingLoadRunSession = true;

@@ -2,6 +2,7 @@ using System;
 using LeaderboardMod.Capture;
 using LeaderboardMod.Logging;
 using LeaderboardMod.Sync;
+using LeaderboardMod.Tracking.Patches;
 
 namespace LeaderboardMod.Session;
 
@@ -13,25 +14,29 @@ internal static class DailyMapCoordinator
 	{
 		error = null;
 
-		if (!WorldSeedCapture.IsSeedManagerAvailable())
-		{
-			error = "Daily map requires QoL Unknown (seeded worldgen).";
-			return false;
-		}
-
 		DailySeedResult result = DailySeedClient.FetchBlocking();
 		if (result == null || !result.Ok)
 		{
+			QolSeedMirror.Clear();
 			error = string.IsNullOrEmpty(result?.Error)
 				? "Could not fetch today's daily map seed from the leaderboard server."
 				: "Could not fetch today's daily map seed: " + result.Error;
 			return false;
 		}
 
-		if (!WorldSeedCapture.TrySetSeed(result.Seed))
+		if (WorldSeedCapture.IsSeedManagerAvailable())
 		{
-			error = "Daily map could not apply the server seed.";
-			return false;
+			// QoL reshuffles from SeedManager. A second copy would step the noise seeds twice.
+			QolSeedMirror.Clear();
+			if (!WorldSeedCapture.TrySetSeed(result.Seed))
+			{
+				error = "Daily map could not apply the server seed.";
+				return false;
+			}
+		}
+		else
+		{
+			QolSeedMirror.Apply(result.Seed);
 		}
 
 		LbLog.Step("DailyMap:Apply",

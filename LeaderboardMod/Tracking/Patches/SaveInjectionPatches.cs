@@ -60,7 +60,9 @@ internal static class LeaderboardSaveIdTryLoadGamePatch
 		if (!SaveSystem.loadedRun)
 			return;
 
-		SaveIdTargetSync.StageIdFromLoadPath(LiveSavePath.GetPathForLoad(), "TryLoadGame");
+		string loadPath = LiveSavePath.GetPathForLoad();
+		SaveIdTargetSync.StageIdFromLoadPath(loadPath, "TryLoadGame");
+		QolSeedMirror.RestoreForLoadedSave(loadPath);
 	}
 
 	[HarmonyPostfix]

@@ -2,7 +2,7 @@
 
 BepInEx plugin for Casualties Unknown. Captures run snapshots locally and syncs them to the leaderboard backend.
 
-Version: **8.0.1**
+Version: **8.0.2**
 
 ## Requirements
 

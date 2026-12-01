@@ -65,6 +65,10 @@
       <HintPath>$(CUGameDir)\CasualtiesUnknown_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.Physics2DModule">
+      <HintPath>$(CUGameDir)\CasualtiesUnknown_Data\Managed\UnityEngine.Physics2DModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Unity.TextMeshPro">
       <HintPath>$(CUGameDir)\CasualtiesUnknown_Data\Managed\Unity.TextMeshPro.dll</HintPath>
       <Private>false</Private>

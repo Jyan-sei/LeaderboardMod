@@ -90,6 +90,7 @@ public class Plugin : BaseUnityPlugin
 			LbLog.Warn("Init", $"Harmony PatchAll partial failure - continuing: {ex.Message}");
 		}
 
+		QolSeedMirror.PatchExtras(_harmony);
 		QolSaveSlotDisplayPatch.Begin(_harmony);
 		KrokMpHarmonyPatches.Begin(_harmony);
 
